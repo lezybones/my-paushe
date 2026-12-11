@@ -38,8 +38,10 @@ function WebSpeedInsights() {
   return null;
 }
 
-async function request(path, options = {}) {
+async function request(path, options = {}, timeoutMs = 20000) {
   let response;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     response = await fetch(`${API}${path}`, {
       ...options,
@@ -47,13 +49,23 @@ async function request(path, options = {}) {
         'Content-Type': 'application/json',
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         ...options.headers
-      }
+      },
+      signal: controller.signal
     });
-  } catch {
-    throw new Error(`Cannot reach My Paushe API at ${API}. Check that the API is online and allows this app origin.`);
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw new Error('The server is taking too long to respond. It may be starting up; please try again in a moment.');
+    }
+    throw new Error(`Cannot reach My Paushe API at ${API}. Check your internet connection and try again.`);
+  } finally {
+    clearTimeout(timeoutId);
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Request failed.');
+  if (!response.ok) {
+    const error = new Error(data.error || 'Request failed.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -106,6 +118,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [apiStatus, setApiStatus] = useState('');
   const [user, setUser] = useState(null);
   const [isDemo, setIsDemo] = useState(false);
   const [authMode, setAuthMode] = useState('signup');
@@ -216,16 +229,22 @@ export default function App() {
         const token = await readToken();
         if (!token) return;
         accessToken = token;
-        const account = await request('/api/provider/account');
+        const account = await request('/api/provider/account', {}, 12000);
         const businessCategory = account.user.businessCategory || 'car_service';
         if (mounted) {
           setUser(account.user);
           setRegistrationCategory(businessCategory);
+          setAuthLoading(false);
         }
-        await loadOwnerData(businessCategory);
-      } catch {
+        try {
+          await loadOwnerData(businessCategory);
+        } catch (loadError) {
+          if (mounted) setError(`Signed in, but could not load business data: ${loadError.message}`);
+        }
+      } catch (restoreError) {
         accessToken = null;
-        await removeToken();
+        if (restoreError.status === 401) await removeToken();
+        else if (mounted) setError(restoreError.message);
       } finally {
         if (mounted) setAuthLoading(false);
       }
@@ -233,14 +252,28 @@ export default function App() {
     return () => { mounted = false; };
   }, []);
 
+  useEffect(() => {
+    if (user || isDemo) return;
+    let mounted = true;
+    const noticeTimer = setTimeout(() => {
+      if (mounted) setApiStatus('Starting the sign-in service. This can take a little while on the first request.');
+    }, 2500);
+    request('/api/health', {}, 45000)
+      .then(() => { if (mounted) setApiStatus('Sign-in service is ready.'); })
+      .catch(warmError => { if (mounted) setApiStatus(warmError.message); })
+      .finally(() => clearTimeout(noticeTimer));
+    return () => { mounted = false; };
+  }, [user, isDemo]);
+
   async function authenticate() {
     setBusy(true);
     setError('');
+    setApiStatus('Connecting to the sign-in service…');
     try {
       const data = await request(`/api/provider-auth/${authMode}`, {
         method: 'POST',
         body: JSON.stringify({ fullName, email, password, category: registrationCategory })
-      });
+      }, 45000);
       accessToken = data.token;
       await saveToken(data.token);
       setUser(data.user);
@@ -248,6 +281,7 @@ export default function App() {
       setRegistrationCategory(accountCategory);
       if (accountCategory) setForm(current => ({ ...current, category: accountCategory }));
       setPassword('');
+      setApiStatus('');
       await loadOwnerData(accountCategory);
     } catch (requestError) {
       setError(requestError.message);
@@ -553,7 +587,8 @@ export default function App() {
         <Field label="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" />
         <Field label="Password (at least 8 characters)" value={password} onChangeText={setPassword} secureTextEntry />
         {!!error && <Text style={styles.error}>{error}</Text>}
-          <Button title={busy ? 'Please wait…' : authMode === 'signup' ? 'Create owner account' : 'Sign in'} onPress={authenticate} disabled={busy || (authMode === 'signup' && !registrationCategory)} />
+        {!!apiStatus && <Text style={styles.smallNote}>{apiStatus}</Text>}
+        <Button title={busy ? 'Connecting…' : authMode === 'signup' ? 'Create owner account' : 'Sign in'} onPress={authenticate} disabled={busy || (authMode === 'signup' && !registrationCategory)} />
         <Button
           title={authMode === 'signup' ? 'I already have an account' : 'Create an account'}
           onPress={() => { setAuthMode(authMode === 'signup' ? 'login' : 'signup'); setError(''); setRegistrationCategory(''); }}

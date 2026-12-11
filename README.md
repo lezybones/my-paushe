@@ -175,10 +175,15 @@ street or replace navigation instructions.
 ## Nearby services and distance
 The app requests foreground location permission when a customer chooses **Find
 services near me**. Verified providers with saved PostGIS coordinates are sorted
-by straight-line distance, shown on the map, and given a Google Maps directions
-link. Customers can also browse/search without granting location; those results
-are not distance-sorted. Location access requires a secure origin (HTTPS in
-production; localhost is allowed for local web development).
+by straight-line distance and shown on the map. A service map is also displayed
+for search results without location permission, and map pins and provider
+cards link to Google Maps directions. Customers can browse/search without
+granting location; those results are not distance-sorted. The web app uses an
+OpenStreetMap map when no Google Maps key is configured; the map's **Live
+traffic** link opens current traffic conditions in Google Maps. Configure the
+Google Maps keys above to enable the embedded Google Maps/traffic layers.
+Location access requires a secure origin (HTTPS in production; localhost is
+allowed for local web development).
 
 Service locations come from the app's verified `providers` records, not an
 automatic Google Places directory. Add each provider's correct map point to the

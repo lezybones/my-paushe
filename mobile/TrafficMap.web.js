@@ -52,7 +52,12 @@ function mapDocument(apiKey) {
 export default function TrafficMap() {
   if (!GOOGLE_MAPS_WEB_KEY) {
     return <View accessibilityRole="alert" style={styles.message}>
-      <Text style={styles.messageText}>Add EXPO_PUBLIC_GOOGLE_MAPS_WEB_API_KEY to mobile/.env, enable Maps JavaScript API, then restart Expo.</Text>
+      <Text style={styles.messageText}>For live traffic conditions, open the Nairobi traffic map in Google Maps.</Text>
+      <Text
+        accessibilityRole="link"
+        href="https://www.google.com/maps/@-1.286389,36.817223,12z/data=!5m1!1e1"
+        target="_blank"
+        style={styles.trafficLink}>Open live traffic map</Text>
     </View>;
   }
 

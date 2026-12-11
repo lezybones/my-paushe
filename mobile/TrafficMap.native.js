@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
 import MapView, { PROVIDER_GOOGLE } from 'react-native-maps';
 
@@ -16,17 +16,31 @@ const NAIROBI_REGION = {
   longitudeDelta: 0.5
 };
 
+async function openTrafficMap() {
+  try {
+    await Linking.openURL('https://www.google.com/maps/@-1.286389,36.817223,12z/data=!5m1!1e1');
+  } catch (error) {
+    Alert.alert('Could not open traffic map', error.message);
+  }
+}
+
 export default function TrafficMap() {
-  if (!googleMapsKeyConfigured) {
+  if (Platform.OS === 'android' && !googleMapsKeyConfigured) {
     return <View accessibilityRole="alert" style={styles.message}>
-      <Text style={styles.messageText}>Add the Android/iOS Google Maps API key to mobile/.env and rebuild the app to show live traffic.</Text>
+      <Text style={styles.messageText}>The in-app traffic layer needs an Android Maps key. Open Google Maps for current Nairobi traffic updates.</Text>
+      <TouchableOpacity
+        accessibilityRole="link"
+        onPress={openTrafficMap}
+        style={styles.linkButton}>
+        <Text style={styles.linkText}>Open live traffic map</Text>
+      </TouchableOpacity>
     </View>;
   }
 
   return <MapView
     accessibilityLabel="Live traffic map centered on Nairobi"
     style={styles.map}
-    provider={PROVIDER_GOOGLE}
+    provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
     initialRegion={NAIROBI_REGION}
     showsTraffic
     showsCompass
@@ -50,5 +64,7 @@ const styles = StyleSheet.create({
     marginTop: 14,
     backgroundColor: '#E7F3F1'
   },
-  messageText: { color: '#122033', fontSize: 13, lineHeight: 20 }
+  messageText: { color: '#122033', fontSize: 13, lineHeight: 20 },
+  linkButton: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#0F766E', borderRadius: 9 },
+  linkText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' }
 });

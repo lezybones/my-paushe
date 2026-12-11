@@ -32,5 +32,7 @@ if (isSupabaseDatabase) {
 
 export const pool = new Pool({
   connectionString: databaseUrl,
-  ssl
+  ssl,
+  connectionTimeoutMillis: 10000,
+  idleTimeoutMillis: 30000
 });

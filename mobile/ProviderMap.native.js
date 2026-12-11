@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 
@@ -11,10 +11,24 @@ const googleMapsKeyConfigured = Platform.select({
 
 const NAIROBI = { latitude: -1.286389, longitude: 36.817223 };
 
+async function openServicesMap() {
+  try {
+    await Linking.openURL('https://www.google.com/maps/search/?api=1&query=services');
+  } catch (error) {
+    Alert.alert('Could not open map', error.message);
+  }
+}
+
 export default function ProviderMap({ providers, userLocation, onProviderPress }) {
-  if (!googleMapsKeyConfigured) {
+  if (Platform.OS === 'android' && !googleMapsKeyConfigured) {
     return <View accessibilityRole="alert" style={styles.message}>
-      <Text style={styles.messageText}>Add the Android/iOS Google Maps API key to mobile/.env and rebuild the app to show service locations on the map.</Text>
+      <Text style={styles.messageText}>The in-app map needs an Android Maps key. You can still browse providers and open directions in Google Maps.</Text>
+      <TouchableOpacity
+        accessibilityRole="link"
+        onPress={openServicesMap}
+        style={styles.linkButton}>
+        <Text style={styles.linkText}>Open services map</Text>
+      </TouchableOpacity>
     </View>;
   }
 
@@ -30,7 +44,7 @@ export default function ProviderMap({ providers, userLocation, onProviderPress }
   return <MapView
     accessibilityLabel="Nearby My Paushe service locations"
     style={styles.map}
-    provider={PROVIDER_GOOGLE}
+    provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
     initialRegion={{ ...initialCenter, latitudeDelta: 0.12, longitudeDelta: 0.12 }}
     showsCompass>
     {userLocation && <Marker coordinate={userLocation} title="Your location" pinColor="#1677FF" />}
@@ -68,5 +82,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     backgroundColor: '#E7F3F1'
   },
-  messageText: { color: '#122033', fontSize: 13, lineHeight: 20 }
+  messageText: { color: '#122033', fontSize: 13, lineHeight: 20 },
+  linkButton: { alignSelf: 'flex-start', marginTop: 12, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#0F766E', borderRadius: 9 },
+  linkText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' }
 });

@@ -15,6 +15,7 @@ import ProviderMap from './ProviderMap';
 WebBrowser.maybeCompleteAuthSession();
 
 const SESSION_KEY = 'my-paushe-session-token';
+const SESSION_USER_KEY = 'my-paushe-session-user';
 const INSURANCE_CONTACTS_KEY = 'my-paushe-insurance-contacts';
 let accessToken = null;
 const GOOGLE_CLIENTS = {
@@ -76,22 +77,60 @@ const SERVICE_PHOTOS = [
   { id: 'accommodation', title: 'Stays & getaways' }
 ].map(item => ({ ...item, image: SERVICE_IMAGES[item.id] }));
 
-async function request(path, options = {}) {
+async function request(path, options = {}, timeoutMs = 20000) {
   let response;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     response = await fetch(`${API}${path}`, {
       headers: {
         'Content-Type': 'application/json',
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
       },
-      ...options
+      ...options,
+      signal: controller.signal
     });
-  } catch {
-    throw new Error(`Cannot reach My Paushe API at ${API}. Check that the API is online and allows this app origin.`);
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw new Error('The server is taking too long to respond. It may be starting up; please try again in a moment.');
+    }
+    throw new Error(`Cannot reach My Paushe API at ${API}. Check your internet connection and try again.`);
+  } finally {
+    clearTimeout(timeoutId);
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Request failed');
+  if (!response.ok) {
+    const error = new Error(data.error || 'Request failed');
+    error.status = response.status;
+    throw error;
+  }
   return data;
+}
+
+async function readSessionValue(key) {
+  return Platform.OS === 'web'
+    ? window.localStorage.getItem(key)
+    : SecureStore.getItemAsync(key);
+}
+
+async function writeSession(token, user) {
+  if (Platform.OS === 'web') {
+    window.localStorage.setItem(SESSION_KEY, token);
+    window.localStorage.setItem(SESSION_USER_KEY, JSON.stringify(user));
+  } else {
+    await SecureStore.setItemAsync(SESSION_KEY, token);
+    await SecureStore.setItemAsync(SESSION_USER_KEY, JSON.stringify(user));
+  }
+}
+
+async function clearSession() {
+  if (Platform.OS === 'web') {
+    window.localStorage.removeItem(SESSION_KEY);
+    window.localStorage.removeItem(SESSION_USER_KEY);
+  } else {
+    await SecureStore.deleteItemAsync(SESSION_KEY);
+    await SecureStore.deleteItemAsync(SESSION_USER_KEY);
+  }
 }
 
 async function readInsuranceContacts(userId) {
@@ -199,30 +238,75 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+  const [apiStatus, setApiStatus] = useState('');
   const styles = createStyles(isDark);
 
   useEffect(() => {
     let mounted = true;
     const restoreSession = async () => {
+      let token = null;
       try {
-        const token = Platform.OS === 'web'
-          ? (typeof window !== 'undefined' ? window.localStorage.getItem(SESSION_KEY) : null)
-          : await SecureStore.getItemAsync(SESSION_KEY);
-        if (token) {
-          accessToken = token;
-          const response = await request('/api/auth/me');
-          if (mounted) setSession(response.user);
+        token = await readSessionValue(SESSION_KEY);
+      } catch (error) {
+        if (mounted) setAuthError(`Could not read the saved sign-in: ${error.message}`);
+      }
+      if (!mounted) return;
+      if (!token) {
+        setAuthLoading(false);
+        return;
+      }
+      accessToken = token;
+      let hasCachedUser = false;
+      try {
+        const cachedUser = await readSessionValue(SESSION_USER_KEY);
+        if (cachedUser && mounted) {
+          setSession(JSON.parse(cachedUser));
+          hasCachedUser = true;
+          setAuthLoading(false);
         }
       } catch (error) {
-        accessToken = null;
-        if (mounted && error.message !== 'Sign in to continue.') setAuthError('Could not restore your saved sign-in. Please log in again.');
-      } finally {
-        if (mounted) setAuthLoading(false);
+        if (mounted) setAuthError(`Could not read the saved account: ${error.message}`);
+      }
+      if (mounted) setAuthLoading(false);
+      try {
+        const response = await request('/api/auth/me', {}, 12000);
+        if (!mounted) return;
+        setSession(response.user);
+        await writeSession(token, response.user);
+      } catch (error) {
+        if (!mounted) return;
+        if (error.status === 401) {
+          accessToken = null;
+          setSession(null);
+          await clearSession();
+        } else if (!hasCachedUser) {
+          setAuthError('Could not verify your saved sign-in. Check your connection, then log in again.');
+        }
       }
     };
     restoreSession();
     return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    if (session) return;
+    let mounted = true;
+    const warmUp = async () => {
+      const noticeTimer = setTimeout(() => {
+        if (mounted) setApiStatus('Starting the sign-in service. This can take a little while on the first request.');
+      }, 2500);
+      try {
+        await request('/api/health', {}, 45000);
+        if (mounted) setApiStatus('Sign-in service is ready.');
+      } catch (error) {
+        if (mounted) setApiStatus(error.message);
+      } finally {
+        clearTimeout(noticeTimer);
+      }
+    };
+    warmUp();
+    return () => { mounted = false; };
+  }, [session]);
 
   useEffect(() => {
     if (!session?.id) return;
@@ -282,6 +366,7 @@ export default function App() {
 
   async function submitAuth() {
     setAuthError('');
+    setApiStatus('');
     setAuthBusy(true);
     try {
       const payload = { email: authEmail, password: authPassword };
@@ -289,9 +374,8 @@ export default function App() {
       const result = await request(`/api/auth/${authMode}`, {
         method: 'POST',
         body: JSON.stringify(payload)
-      });
-      if (Platform.OS === 'web') window.localStorage.setItem(SESSION_KEY, result.token);
-      else await SecureStore.setItemAsync(SESSION_KEY, result.token);
+      }, 45000);
+      await writeSession(result.token, result.user);
       accessToken = result.token;
       setSession(result.user);
       setAuthPassword('');
@@ -314,9 +398,8 @@ export default function App() {
       const auth = await request('/api/auth/google', {
         method: 'POST',
         body: JSON.stringify({ idToken })
-      });
-      if (Platform.OS === 'web') window.localStorage.setItem(SESSION_KEY, auth.token);
-      else await SecureStore.setItemAsync(SESSION_KEY, auth.token);
+      }, 45000);
+      await writeSession(auth.token, auth.user);
       accessToken = auth.token;
       setSession(auth.user);
     } catch (error) {
@@ -328,8 +411,7 @@ export default function App() {
 
   async function signOut() {
     try {
-      if (Platform.OS === 'web') window.localStorage.removeItem(SESSION_KEY);
-      else await SecureStore.deleteItemAsync(SESSION_KEY);
+      await clearSession();
       accessToken = null;
       setSession(null);
       setInsuranceContacts([]);
@@ -342,6 +424,7 @@ export default function App() {
       setAccidentPhotos([]);
       setAuthMode('login');
       setScreen('home');
+      setAuthError('');
     } catch (error) {
       Alert.alert('Could not sign out', error.message);
     }
@@ -444,6 +527,7 @@ export default function App() {
             onSubmitEditing={submitAuth}
           />
           {!!authError && <Text accessibilityRole="alert" style={styles.authError}>{authError}</Text>}
+          {!!apiStatus && <Text accessibilityRole="alert" style={styles.googleHint}>{apiStatus}</Text>}
           <TouchableOpacity
             accessibilityRole="button"
             disabled={authBusy}
@@ -768,7 +852,8 @@ export default function App() {
         if (coordinates) await loadProviders(category, search, coordinates);
       }, true, locationBusy)}
       {!!locationError && <Text accessibilityRole="alert" style={styles.locationError}>{locationError}</Text>}
-      {!!userLocation && <ProviderMap providers={providers} userLocation={userLocation} onProviderPress={openProvider} />}
+      {!loading && providers.length > 0 &&
+        <ProviderMap providers={providers} userLocation={userLocation} onProviderPress={openProvider} />}
       {loading ? <ActivityIndicator size="large" /> : <FlatList
         data={providers} keyExtractor={item => String(item.id)}
         ListEmptyComponent={<Text style={styles.muted}>No verified providers with mapped locations match this search yet. Add verified service providers and their map coordinates to the database.</Text>}
