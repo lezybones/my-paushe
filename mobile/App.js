@@ -447,7 +447,7 @@ export default function App() {
             <Text style={styles.googleIcon}>G</Text>
             <Text style={styles.googleButtonText}>{authBusy ? 'Connecting to Google...' : 'Continue with Google'}</Text>
           </TouchableOpacity>
-          {!GOOGLE_CONFIGURED && <Text style={styles.googleHint}>Google sign-in is not configured for this platform yet. Add its Google OAuth client ID to the mobile environment and matching audience to the backend.</Text>}
+          {!GOOGLE_CONFIGURED && <Text style={styles.googleHint}>Google sign-in is unavailable here, but you can still create an account or log in with your email and password.</Text>}
           <Text style={styles.authFootnote}>By continuing, you agree to use My Paushe responsibly.</Text>
         </View>
       </ScrollView>
