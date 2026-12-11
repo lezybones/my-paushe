@@ -139,8 +139,8 @@ for testing rather than production workloads. Review Render's current free-plan
 limits before relying on this deployment for real users.
 
 The customer and business web apps default to
-`https://my-paushe-api.onrender.com` when `EXPO_PUBLIC_API_URL` is unset. Set
-that variable to the actual Render API URL if it differs. The API permits
+`https://my-paushe-api-jraq.onrender.com` in production. Local development may
+set `EXPO_PUBLIC_API_URL` to a local or alternate API URL. The API permits
 preview origins for the My Paushe Vercel projects, so branch deployments can be
 tested before promotion.
 
