@@ -4,7 +4,8 @@ This is a runnable foundation for the My Paushe service marketplace:
 - React Native / Expo mobile app
 - Express REST API
 - PostgreSQL + PostGIS schema
-- Service discovery, booking creation, provider chat starter
+- Service discovery, including Airbnb-style stays and towing, booking creation, provider chat starter
+- Accident assistance with locally saved insurer contacts, car photos, and user-confirmed call/SMS actions
 - M-Pesa payment integration placeholders and QR verification design
 
 ## Requirements
@@ -89,7 +90,7 @@ prices are listed as offerings, and restaurant menu items use the same
 price-bearing offerings. Till details are displayed for direct payment outside
 the app; the apps do not confirm Till payments or mark bookings paid. Owner
 registration requires choosing one business type (garage/mechanic, fuel
-station, car wash, restaurant, or B&B/accommodation); the account is limited to
+station, car wash, towing, restaurant, or Airbnb/accommodation); the account is limited to
 one business listing of that type. Use a separate owner account for a different
 business type. Customers can send a dated reservation request to any provider;
 the provider confirms or declines it in the owner app. Restaurant menus and

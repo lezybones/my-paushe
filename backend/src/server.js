@@ -174,7 +174,7 @@ app.post('/api/provider-auth/signup', asyncRoute(async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
   const category = String(req.body?.category || '');
-  const categories = new Set(['car_service', 'fuel', 'car_wash', 'restaurant', 'accommodation']);
+  const categories = new Set(['car_service', 'fuel', 'car_wash', 'towing', 'restaurant', 'accommodation']);
   if (fullName.length < 2 || fullName.length > 120) {
     return res.status(400).json({ error: 'Enter a name between 2 and 120 characters.' });
   }
@@ -268,7 +268,7 @@ app.put('/api/provider/profile', ...providerOnly, asyncRoute(async (req, res) =>
   const longitudeValue = req.body?.longitude;
   const latitude = Number(latitudeValue);
   const longitude = Number(longitudeValue);
-  const categories = new Set(['car_service', 'fuel', 'car_wash', 'restaurant', 'accommodation']);
+  const categories = new Set(['car_service', 'fuel', 'car_wash', 'towing', 'restaurant', 'accommodation']);
   if (businessName.length < 2 || businessName.length > 160 ||
       !categories.has(category) || address.length < 3 || address.length > 300 ||
       description.length > 2000 || phone.length > 40 ||
@@ -510,8 +510,9 @@ app.get('/api/categories', (_req, res) => res.json([
   { id: 'car_service', name: 'Car Services', icon: '🔧' },
   { id: 'fuel', name: 'Fueling', icon: '⛽' },
   { id: 'car_wash', name: 'Car & Bike Wash', icon: '🚿' },
+  { id: 'towing', name: 'Towing Services', icon: '🚚' },
   { id: 'restaurant', name: 'Restaurants', icon: '🍽️' },
-  { id: 'accommodation', name: 'Stays & Airbnb', icon: '🛏️' }
+  { id: 'accommodation', name: 'Airbnb & Stays', icon: '🛏️' }
 ]));
 
 app.get('/api/providers', asyncRoute(async (req, res) => {
@@ -519,7 +520,7 @@ app.get('/api/providers', asyncRoute(async (req, res) => {
   const params = [];
   const filters = ['p.verified = true'];
   const allowedCategories = new Set([
-    'car_service', 'fuel', 'car_wash', 'restaurant', 'accommodation'
+    'car_service', 'fuel', 'car_wash', 'towing', 'restaurant', 'accommodation'
   ]);
   if (category) {
     if (!allowedCategories.has(String(category))) {

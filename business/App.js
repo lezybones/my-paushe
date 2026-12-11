@@ -14,8 +14,9 @@ const CATEGORIES = [
   ['car_service', 'Garage / mechanic', 'Service and repair bookings'],
   ['fuel', 'Fuel station', 'Fuel grades and pump prices'],
   ['car_wash', 'Car wash', 'Wash packages and prices'],
+  ['towing', 'Towing service', 'Roadside towing and recovery'],
   ['restaurant', 'Restaurant', 'Menu, food prices and table reservations'],
-  ['accommodation', 'B&B / accommodation', 'Room listings and stay requests']
+  ['accommodation', 'Airbnb / accommodation', 'Room listings and stay requests']
 ];
 let accessToken = null;
 

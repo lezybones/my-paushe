@@ -24,6 +24,12 @@
         {
           "locationWhenInUsePermission": "Allow My Paushe to find nearby services and calculate distances."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow My Paushe to take photos for your accident report."
+        }
       ]
     ]
   }
