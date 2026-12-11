@@ -39,22 +39,31 @@ function Text({ style, ...props }) {
 }
 
 const API = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
+const SERVICE_IMAGES = {
+  car_service: require('./assets/auth/car-service.jpg'),
+  fuel: require('./assets/auth/fuel.jpg'),
+  car_wash: require('./assets/auth/car-wash.jpg'),
+  towing: require('./assets/auth/car-service.jpg'),
+  restaurant: require('./assets/auth/restaurant.jpg'),
+  accommodation: require('./assets/auth/stays.jpg')
+};
 const CATEGORIES = [
-  { id: 'car_service', title: 'Car Services', icon: '🔧', subtitle: 'Repairs, tyres & mechanics' },
-  { id: 'fuel', title: 'Fueling', icon: '⛽', subtitle: 'Find nearby fuel stations' },
-  { id: 'car_wash', title: 'Car & Bike Wash', icon: '🚿', subtitle: 'Book a clean and shine' },
-  { id: 'towing', title: 'Towing Services', icon: '🚚', subtitle: 'Get roadside towing help' },
-  { id: 'restaurant', title: 'Food & Refreshments', icon: '🍽️', subtitle: 'Menus and table reservations' },
-  { id: 'accommodation', title: 'Airbnb & Stays', icon: '🛏️', subtitle: 'Find places to stay' }
+  { id: 'car_service', title: 'Car Services', subtitle: 'Repairs, tyres & mechanics', image: SERVICE_IMAGES.car_service },
+  { id: 'fuel', title: 'Fueling', subtitle: 'Find nearby fuel stations', image: SERVICE_IMAGES.fuel },
+  { id: 'car_wash', title: 'Car & Bike Wash', subtitle: 'Book a clean and shine', image: SERVICE_IMAGES.car_wash },
+  { id: 'towing', title: 'Towing Services', subtitle: 'Get roadside towing help', image: SERVICE_IMAGES.towing },
+  { id: 'restaurant', title: 'Food & Refreshments', subtitle: 'Menus and table reservations', image: SERVICE_IMAGES.restaurant },
+  { id: 'accommodation', title: 'Airbnb & Stays', subtitle: 'Find places to stay', image: SERVICE_IMAGES.accommodation }
 ];
 
 const SERVICE_PHOTOS = [
-  { id: 'fuel', title: 'Fuel stops', image: require('./assets/auth/fuel.jpg') },
-  { id: 'car_service', title: 'Car services', image: require('./assets/auth/car-service.jpg') },
-  { id: 'restaurant', title: 'Food & dining', image: require('./assets/auth/restaurant.jpg') },
-  { id: 'car_wash', title: 'Car wash', image: require('./assets/auth/car-wash.jpg') },
-  { id: 'accommodation', title: 'Stays & getaways', image: require('./assets/auth/stays.jpg') }
-];
+  { id: 'fuel', title: 'Fuel stops' },
+  { id: 'car_service', title: 'Car services' },
+  { id: 'restaurant', title: 'Food & dining' },
+  { id: 'car_wash', title: 'Car wash' },
+  { id: 'towing', title: 'Towing' },
+  { id: 'accommodation', title: 'Stays & getaways' }
+].map(item => ({ ...item, image: SERVICE_IMAGES[item.id] }));
 
 async function request(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
@@ -715,7 +724,7 @@ export default function App() {
         {CATEGORIES.map(item => <TouchableOpacity key={item.id} style={styles.categoryCard}
           accessibilityRole="button"
           onPress={() => { setCategory(item.id); loadProviders(item.id, search); }}>
-          <Text style={styles.categoryIcon}>{item.icon}</Text>
+          <Image source={item.image} style={styles.categoryPhoto} accessibilityLabel={`${item.title} service`} />
           <Text style={styles.categoryTitle}>{item.title}</Text>
           <Text style={styles.categorySubtitle}>{item.subtitle}</Text>
         </TouchableOpacity>)}
@@ -753,7 +762,13 @@ export default function App() {
             accessibilityLabel={`View services at ${item.business_name}`}
             style={styles.providerCardMain}
             onPress={() => openProvider(item)}>
-            <View style={styles.providerIcon}><Text style={{ fontSize: 25 }}>{CATEGORIES.find(c => c.id === item.category)?.icon || '📍'}</Text></View>
+            <View style={styles.providerIcon}>
+              <Image
+                source={CATEGORIES.find(c => c.id === item.category)?.image || SERVICE_IMAGES.car_service}
+                style={styles.providerImage}
+                accessibilityLabel={`${item.category.replace('_', ' ')} service`}
+              />
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.providerName}>{item.business_name}</Text>
               <Text style={styles.muted}>{item.address}</Text>
@@ -1156,7 +1171,7 @@ function createStyles(isDark) {
   accidentPhoto: { width: 92, height: 92, borderRadius: 12, backgroundColor: palette.surfaceAlt },
   removePhoto: { position: 'absolute', top: -6, right: -6, width: 24, height: 24, borderRadius: 12, backgroundColor: '#B42318', alignItems: 'center', justifyContent: 'center' },
   removePhotoText: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', lineHeight: 21 },
-  categoryIcon: { fontSize: 26, marginBottom: 12 },
+  categoryPhoto: { width: 64, height: 64, borderRadius: 13, marginBottom: 12 },
   categoryTitle: { fontSize: 14, fontWeight: '800', color: palette.text },
   categorySubtitle: { fontSize: 11, lineHeight: 16, color: palette.muted, marginTop: 6 },
   button: { backgroundColor: '#0F766E', paddingVertical: 14, paddingHorizontal: 18, borderRadius: 13, alignItems: 'center', marginTop: 9 },
@@ -1170,7 +1185,8 @@ function createStyles(isDark) {
   distanceText: { color: '#0F766E', fontSize: 12, fontWeight: '800', marginTop: 5 },
   locationError: { color: '#B42318', backgroundColor: '#FEF3F2', borderRadius: 10, padding: 11, marginTop: 8, fontSize: 12, lineHeight: 17 },
   buttonDisabled: { opacity: 0.65 },
-  providerIcon: { width: 52, height: 52, borderRadius: 15, backgroundColor: '#E7F3F1', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  providerIcon: { width: 52, height: 52, borderRadius: 15, backgroundColor: '#E7F3F1', alignItems: 'center', justifyContent: 'center', marginRight: 12, overflow: 'hidden' },
+  providerImage: { width: '100%', height: '100%' },
   providerName: { fontWeight: '800', color: palette.text, fontSize: 15 },
   muted: { color: palette.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },
   categoryPill: { color: '#0F766E', fontSize: 11, textTransform: 'capitalize', marginTop: 6, fontWeight: '700' },
