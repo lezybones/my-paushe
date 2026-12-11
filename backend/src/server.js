@@ -23,10 +23,16 @@ const localClientOrigins = [
 ];
 const allowedClientOrigins = new Set([...configuredClientOrigins, ...localClientOrigins]);
 const vercelPreviewOrigin = /^https:\/\/my-paushe(?:-customer|-lezybones)?-git-[a-z0-9-]+-lezybones\.vercel\.app$/;
+const vercelProductionOrigins = new Set([
+  'https://my-paushe.vercel.app',
+  'https://my-paushe-customer.vercel.app',
+  'https://my-paushe-lezybones.vercel.app'
+]);
 app.use(cors({
   origin: configuredClientOrigins.length
     ? (origin, callback) => callback(null,
-      !origin || allowedClientOrigins.has(origin) || vercelPreviewOrigin.test(origin))
+      !origin || allowedClientOrigins.has(origin) || vercelProductionOrigins.has(origin) ||
+      vercelPreviewOrigin.test(origin))
     : true
 }));
 app.use(express.json({ limit: '1mb' }));
@@ -740,7 +746,8 @@ app.post('/api/payments/qr/verify', (_req, res) => {
 
 app.use((err, _req, res, _next) => {
   console.error(err);
-  if (['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', '3D000'].includes(err.code)) {
+  if (['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'ETIMEDOUT', 'ECONNABORTED', '3D000'].includes(err.code) ||
+      err.message === 'timeout expired') {
     return res.status(503).json({
       error: 'Database unavailable. Set DATABASE_URL and make sure PostgreSQL with PostGIS is running.'
     });
