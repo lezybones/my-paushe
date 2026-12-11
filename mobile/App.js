@@ -39,15 +39,13 @@ function Text({ style, ...props }) {
   return <NativeText {...props} style={[{ fontFamily }, style]} />;
 }
 
-const DEFAULT_REMOTE_API = 'https://my-paushe-api.onrender.com';
+const DEFAULT_REMOTE_API = 'https://my-paushe-api-jraq.onrender.com';
 const LOCAL_API = 'http://localhost:4000';
 function getApiBaseUrl() {
   const configured = String(process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
   const localWeb = Platform.OS === 'web' && typeof window !== 'undefined' &&
     ['localhost', '127.0.0.1'].includes(window.location.hostname);
-  if (Platform.OS === 'web' && !localWeb) {
-    return configured.startsWith('https://') ? configured : DEFAULT_REMOTE_API;
-  }
+  if (Platform.OS === 'web' && !localWeb) return DEFAULT_REMOTE_API;
   return configured || (localWeb ? LOCAL_API : DEFAULT_REMOTE_API);
 }
 const API = getApiBaseUrl();
