@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { StatusBar as ExpoStatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
+import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
@@ -14,6 +15,7 @@ import ProviderMap from './ProviderMap';
 WebBrowser.maybeCompleteAuthSession();
 
 const SESSION_KEY = 'my-paushe-session-token';
+const INSURANCE_CONTACTS_KEY = 'my-paushe-insurance-contacts';
 let accessToken = null;
 const GOOGLE_CLIENTS = {
   web: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '',
@@ -36,34 +38,75 @@ function Text({ style, ...props }) {
   return <NativeText {...props} style={[{ fontFamily }, style]} />;
 }
 
-const API = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
+const DEFAULT_REMOTE_API = 'https://my-paushe-api.onrender.com';
+const LOCAL_API = 'http://localhost:4000';
+function getApiBaseUrl() {
+  const configured = String(process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  const localWeb = Platform.OS === 'web' && typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  if (Platform.OS === 'web' && !localWeb) {
+    return configured.startsWith('https://') ? configured : DEFAULT_REMOTE_API;
+  }
+  return configured || (localWeb ? LOCAL_API : DEFAULT_REMOTE_API);
+}
+const API = getApiBaseUrl();
+const SERVICE_IMAGES = {
+  car_service: require('./assets/auth/car-service.jpg'),
+  fuel: require('./assets/auth/fuel.jpg'),
+  car_wash: require('./assets/auth/car-wash.jpg'),
+  towing: require('./assets/auth/car-service.jpg'),
+  restaurant: require('./assets/auth/restaurant.jpg'),
+  accommodation: require('./assets/auth/stays.jpg')
+};
 const CATEGORIES = [
-  { id: 'car_service', title: 'Car Services', icon: '🔧', subtitle: 'Repairs, tyres & mechanics' },
-  { id: 'fuel', title: 'Fueling', icon: '⛽', subtitle: 'Find nearby fuel stations' },
-  { id: 'car_wash', title: 'Car & Bike Wash', icon: '🚿', subtitle: 'Book a clean and shine' },
-  { id: 'restaurant', title: 'Food & Refreshments', icon: '🍽️', subtitle: 'Menus and table reservations' },
-  { id: 'accommodation', title: 'Stays & Airbnb', icon: '🛏️', subtitle: 'Find places to stay' }
+  { id: 'car_service', title: 'Car Services', subtitle: 'Repairs, tyres & mechanics', image: SERVICE_IMAGES.car_service },
+  { id: 'fuel', title: 'Fueling', subtitle: 'Find nearby fuel stations', image: SERVICE_IMAGES.fuel },
+  { id: 'car_wash', title: 'Car & Bike Wash', subtitle: 'Book a clean and shine', image: SERVICE_IMAGES.car_wash },
+  { id: 'towing', title: 'Towing Services', subtitle: 'Get roadside towing help', image: SERVICE_IMAGES.towing },
+  { id: 'restaurant', title: 'Food & Refreshments', subtitle: 'Menus and table reservations', image: SERVICE_IMAGES.restaurant },
+  { id: 'accommodation', title: 'Airbnb & Stays', subtitle: 'Find places to stay', image: SERVICE_IMAGES.accommodation }
 ];
 
 const SERVICE_PHOTOS = [
-  { id: 'fuel', title: 'Fuel stops', image: require('./assets/auth/fuel.jpg') },
-  { id: 'car_service', title: 'Car services', image: require('./assets/auth/car-service.jpg') },
-  { id: 'restaurant', title: 'Food & dining', image: require('./assets/auth/restaurant.jpg') },
-  { id: 'car_wash', title: 'Car wash', image: require('./assets/auth/car-wash.jpg') },
-  { id: 'accommodation', title: 'Stays & getaways', image: require('./assets/auth/stays.jpg') }
-];
+  { id: 'fuel', title: 'Fuel stops' },
+  { id: 'car_service', title: 'Car services' },
+  { id: 'restaurant', title: 'Food & dining' },
+  { id: 'car_wash', title: 'Car wash' },
+  { id: 'towing', title: 'Towing' },
+  { id: 'accommodation', title: 'Stays & getaways' }
+].map(item => ({ ...item, image: SERVICE_IMAGES[item.id] }));
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
-    },
-    ...options
-  });
+  let response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+      },
+      ...options
+    });
+  } catch {
+    throw new Error(`Cannot reach My Paushe API at ${API}. Check that the API is online and allows this app origin.`);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Request failed');
   return data;
+}
+
+async function readInsuranceContacts(userId) {
+  const key = `${INSURANCE_CONTACTS_KEY}-${userId}`;
+  const value = Platform.OS === 'web'
+    ? window.localStorage.getItem(key)
+    : await SecureStore.getItemAsync(key);
+  return value ? JSON.parse(value) : [];
+}
+
+async function writeInsuranceContacts(userId, contacts) {
+  const key = `${INSURANCE_CONTACTS_KEY}-${userId}`;
+  const value = JSON.stringify(contacts);
+  if (Platform.OS === 'web') window.localStorage.setItem(key, value);
+  else await SecureStore.setItemAsync(key, value);
 }
 
 function formatDistance(distanceMeters) {
@@ -138,6 +181,14 @@ export default function App() {
   const [reservationTime, setReservationTime] = useState('');
   const [reservationGuests, setReservationGuests] = useState('1');
   const [reservationNote, setReservationNote] = useState('');
+  const [insuranceContacts, setInsuranceContacts] = useState([]);
+  const [selectedInsuranceId, setSelectedInsuranceId] = useState(null);
+  const [insuranceName, setInsuranceName] = useState('');
+  const [insurancePhone, setInsurancePhone] = useState('');
+  const [insurancePolicy, setInsurancePolicy] = useState('');
+  const [accidentLocation, setAccidentLocation] = useState('');
+  const [accidentDetails, setAccidentDetails] = useState('');
+  const [accidentPhotos, setAccidentPhotos] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
@@ -172,6 +223,25 @@ export default function App() {
     restoreSession();
     return () => { mounted = false; };
   }, []);
+
+  useEffect(() => {
+    if (!session?.id) return;
+    let mounted = true;
+    setInsuranceContacts([]);
+    setSelectedInsuranceId(null);
+    setInsuranceName('');
+    setInsurancePhone('');
+    setInsurancePolicy('');
+    setAccidentLocation('');
+    setAccidentDetails('');
+    setAccidentPhotos([]);
+    readInsuranceContacts(session.id)
+      .then(contacts => { if (mounted) setInsuranceContacts(contacts); })
+      .catch(error => {
+        if (mounted) Alert.alert('Could not load insurer contacts', error.message);
+      });
+    return () => { mounted = false; };
+  }, [session?.id]);
 
   function button(title, onPress, secondary = false, disabled = false) {
     return <PrimaryButton title={title} onPress={onPress} secondary={secondary} disabled={disabled} styles={styles} />;
@@ -262,6 +332,14 @@ export default function App() {
       else await SecureStore.deleteItemAsync(SESSION_KEY);
       accessToken = null;
       setSession(null);
+      setInsuranceContacts([]);
+      setSelectedInsuranceId(null);
+      setInsuranceName('');
+      setInsurancePhone('');
+      setInsurancePolicy('');
+      setAccidentLocation('');
+      setAccidentDetails('');
+      setAccidentPhotos([]);
       setAuthMode('login');
       setScreen('home');
     } catch (error) {
@@ -385,7 +463,7 @@ export default function App() {
             <Text style={styles.googleIcon}>G</Text>
             <Text style={styles.googleButtonText}>{authBusy ? 'Connecting to Google...' : 'Continue with Google'}</Text>
           </TouchableOpacity>
-          {!GOOGLE_CONFIGURED && <Text style={styles.googleHint}>Google sign-in is not configured for this platform yet. Add its Google OAuth client ID to the mobile environment and matching audience to the backend.</Text>}
+          {!GOOGLE_CONFIGURED && <Text style={styles.googleHint}>Google sign-in is unavailable here, but you can still create an account or log in with your email and password.</Text>}
           <Text style={styles.authFootnote}>By continuing, you agree to use My Paushe responsibly.</Text>
         </View>
       </ScrollView>
@@ -517,6 +595,102 @@ export default function App() {
     } catch (e) { Alert.alert('Messages unavailable', e.message); }
   }
 
+  function chooseInsuranceContact(contact) {
+    setSelectedInsuranceId(contact.id);
+    setInsuranceName(contact.name);
+    setInsurancePhone(contact.phone);
+    setInsurancePolicy(contact.policyNumber);
+  }
+
+  async function saveInsuranceContact() {
+    const name = insuranceName.trim();
+    const phone = insurancePhone.trim();
+    if (name.length < 2 || name.length > 100 || !/^[+0-9][0-9\s().-]{5,24}$/.test(phone)) {
+      Alert.alert('Check insurer details', 'Enter an insurer name and a valid phone number.');
+      return;
+    }
+    const contact = {
+      id: selectedInsuranceId || String(Date.now()),
+      name,
+      phone,
+      policyNumber: insurancePolicy.trim().slice(0, 100)
+    };
+    const nextContacts = selectedInsuranceId
+      ? insuranceContacts.map(item => item.id === selectedInsuranceId ? contact : item)
+      : [...insuranceContacts, contact];
+    try {
+      await writeInsuranceContacts(session.id, nextContacts);
+      setInsuranceContacts(nextContacts);
+      setSelectedInsuranceId(contact.id);
+      Alert.alert('Insurer saved', `${contact.name} is ready for accident assistance.`);
+    } catch (error) {
+      Alert.alert('Could not save insurer', error.message);
+    }
+  }
+
+  async function takeAccidentPhoto() {
+    try {
+      if (accidentPhotos.length >= 6) {
+        Alert.alert('Photo limit reached', 'You can add up to six photos to this accident report.');
+        return;
+      }
+      let result;
+      if (Platform.OS === 'web') {
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.7
+        });
+      } else {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (permission.status !== 'granted') {
+          Alert.alert('Camera permission needed', 'Allow camera access to take accident photos.');
+          return;
+        }
+        result = await ImagePicker.launchCameraAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.7
+        });
+      }
+      if (!result.canceled && result.assets?.[0]?.uri) {
+        setAccidentPhotos(current => [...current, {
+          id: `${Date.now()}-${current.length}`,
+          uri: result.assets[0].uri
+        }]);
+      }
+    } catch (error) {
+      Alert.alert('Could not open camera', error.message);
+    }
+  }
+
+  async function contactInsurer(action) {
+    const contact = insuranceContacts.find(item => item.id === selectedInsuranceId);
+    if (!contact) {
+      Alert.alert('Choose an insurer', 'Select or save an insurer before contacting them.');
+      return;
+    }
+    if (insuranceName.trim() !== contact.name || insurancePhone.trim() !== contact.phone ||
+        insurancePolicy.trim() !== contact.policyNumber) {
+      Alert.alert('Save insurer changes', 'Save the edited insurer details before contacting them.');
+      return;
+    }
+    const details = [
+      'I need to report a vehicle accident.',
+      contact.policyNumber ? `Policy number: ${contact.policyNumber}.` : '',
+      accidentLocation.trim() ? `Location: ${accidentLocation.trim()}.` : '',
+      accidentDetails.trim() ? `Details: ${accidentDetails.trim()}.` : '',
+      accidentPhotos.length ? `I have ${accidentPhotos.length} accident photo(s) to share.` : ''
+    ].filter(Boolean).join(' ');
+    const number = contact.phone.replace(/[^\d+]/g, '');
+    const url = action === 'call'
+      ? `tel:${number}`
+      : `sms:${number}${Platform.OS === 'ios' ? '&' : '?'}body=${encodeURIComponent(details)}`;
+    try {
+      await Linking.openURL(url);
+    } catch (error) {
+      Alert.alert(`Could not ${action === 'call' ? 'call' : 'message'} insurer`, error.message);
+    }
+  }
+
   async function openProviderChat(provider) {
     try {
       const conversation = {
@@ -566,7 +740,7 @@ export default function App() {
         {CATEGORIES.map(item => <TouchableOpacity key={item.id} style={styles.categoryCard}
           accessibilityRole="button"
           onPress={() => { setCategory(item.id); loadProviders(item.id, search); }}>
-          <Text style={styles.categoryIcon}>{item.icon}</Text>
+          <Image source={item.image} style={styles.categoryPhoto} accessibilityLabel={`${item.title} service`} />
           <Text style={styles.categoryTitle}>{item.title}</Text>
           <Text style={styles.categorySubtitle}>{item.subtitle}</Text>
         </TouchableOpacity>)}
@@ -576,6 +750,7 @@ export default function App() {
       {button("Chat with TRO support", () => loadMessages('tro_support'), true)}
       {button("Messages with businesses", loadCustomerInbox, true)}
       {button("Traffic reports", () => setScreen('traffic'), true)}
+      {button("Accident assistance", () => setScreen('accident'), true)}
     </ScrollView>;
   }
 
@@ -603,7 +778,13 @@ export default function App() {
             accessibilityLabel={`View services at ${item.business_name}`}
             style={styles.providerCardMain}
             onPress={() => openProvider(item)}>
-            <View style={styles.providerIcon}><Text style={{ fontSize: 25 }}>{CATEGORIES.find(c => c.id === item.category)?.icon || '📍'}</Text></View>
+            <View style={styles.providerIcon}>
+              <Image
+                source={CATEGORIES.find(c => c.id === item.category)?.image || SERVICE_IMAGES.car_service}
+                style={styles.providerImage}
+                accessibilityLabel={`${item.category.replace('_', ' ')} service`}
+              />
+            </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.providerName}>{item.business_name}</Text>
               <Text style={styles.muted}>{item.address}</Text>
@@ -766,6 +947,60 @@ export default function App() {
     </ScrollView>;
   }
 
+  function accidentScreen() {
+    const selectedContact = insuranceContacts.find(item => item.id === selectedInsuranceId);
+    return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {button("← Back home", () => setScreen('home'), true)}
+      <Text style={styles.sectionTitle}>Accident assistance</Text>
+      <Text style={styles.muted}>Photograph the damage, save your insurer's contact details, then call or prepare an SMS report.</Text>
+      <Text style={styles.sectionTitle}>Your insurance companies</Text>
+      {insuranceContacts.length === 0
+        ? <Text style={styles.muted}>Add an insurer and phone number to contact them here.</Text>
+        : insuranceContacts.map(contact => <TouchableOpacity
+          key={contact.id}
+          accessibilityRole="button"
+          accessibilityState={{ selected: contact.id === selectedInsuranceId }}
+          onPress={() => chooseInsuranceContact(contact)}
+          style={[styles.insuranceContact, contact.id === selectedInsuranceId && styles.insuranceContactSelected]}>
+          <Text style={styles.providerName}>{contact.name}</Text>
+          <Text style={styles.muted}>{contact.phone}{contact.policyNumber ? ` · Policy ${contact.policyNumber}` : ''}</Text>
+        </TouchableOpacity>)}
+      <TextInput value={insuranceName} onChangeText={setInsuranceName}
+        placeholder="Insurance company" placeholderTextColor={styles.placeholder.color}
+        style={styles.search} accessibilityLabel="Insurance company" />
+      <TextInput value={insurancePhone} onChangeText={setInsurancePhone}
+        placeholder="Insurer phone number" placeholderTextColor={styles.placeholder.color}
+        keyboardType="phone-pad" style={styles.search} accessibilityLabel="Insurer phone number" />
+      <TextInput value={insurancePolicy} onChangeText={setInsurancePolicy}
+        placeholder="Policy number (optional)" placeholderTextColor={styles.placeholder.color}
+        style={styles.search} accessibilityLabel="Insurance policy number" />
+      {button(selectedInsuranceId ? "Update insurer" : "Save insurer", saveInsuranceContact)}
+      <Text style={styles.sectionTitle}>Accident details</Text>
+      <TextInput value={accidentLocation} onChangeText={setAccidentLocation}
+        placeholder="Accident location (optional)" placeholderTextColor={styles.placeholder.color}
+        style={styles.search} accessibilityLabel="Accident location" />
+      <TextInput value={accidentDetails} onChangeText={setAccidentDetails}
+        placeholder="What happened? (optional)" placeholderTextColor={styles.placeholder.color}
+        multiline style={[styles.search, styles.accidentDetailsInput]}
+        accessibilityLabel="Accident details" />
+      {button("Take a photo of the car", takeAccidentPhoto)}
+      <View style={styles.accidentPhotos}>
+        {accidentPhotos.map(photo => <View key={photo.id} style={styles.accidentPhotoWrap}>
+          <Image source={{ uri: photo.uri }} style={styles.accidentPhoto} accessibilityLabel="Accident photo" />
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Remove accident photo"
+            style={styles.removePhoto} onPress={() => setAccidentPhotos(current => current.filter(item => item.id !== photo.id))}>
+            <Text style={styles.removePhotoText}>×</Text>
+          </TouchableOpacity>
+        </View>)}
+      </View>
+      {!!selectedContact && <>
+        {button(`Call ${selectedContact.name}`, () => contactInsurer('call'))}
+        {button("Prepare accident SMS", () => contactInsurer('sms'), true)}
+      </>}
+      <Text style={styles.note}>Your photos stay on this device and are not sent automatically. The SMS opens for your review; attach the photos there before sending. For emergencies, contact local emergency services.</Text>
+    </ScrollView>;
+  }
+
   function settingsScreen() {
     const activities = [
       ...bookings.map(item => ({
@@ -863,6 +1098,7 @@ export default function App() {
     {screen === 'chat' && chatScreen()}
     {screen === 'inbox' && customerInbox()}
     {screen === 'traffic' && trafficScreen()}
+    {screen === 'accident' && accidentScreen()}
     {screen === 'settings' && settingsScreen()}
     <View style={styles.bottomNav}>
       <TouchableOpacity onPress={() => setScreen('home')}><Text style={styles.navItem}>⌂ Home</Text></TouchableOpacity>
@@ -943,7 +1179,15 @@ function createStyles(isDark) {
   sectionTitle: { fontSize: 20, color: palette.text, fontWeight: '800', marginTop: 8, marginBottom: 14 },
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   categoryCard: { width: '48.5%', backgroundColor: palette.surface, borderRadius: 17, padding: 14, marginBottom: 12, borderWidth: 1, borderColor: palette.border, minHeight: 143 },
-  categoryIcon: { fontSize: 26, marginBottom: 12 },
+  insuranceContact: { backgroundColor: palette.surface, borderRadius: 13, padding: 13, marginBottom: 9, borderWidth: 1, borderColor: palette.border },
+  insuranceContactSelected: { borderColor: '#0F766E', backgroundColor: palette.surfaceAlt },
+  accidentDetailsInput: { minHeight: 100, textAlignVertical: 'top' },
+  accidentPhotos: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  accidentPhotoWrap: { position: 'relative' },
+  accidentPhoto: { width: 92, height: 92, borderRadius: 12, backgroundColor: palette.surfaceAlt },
+  removePhoto: { position: 'absolute', top: -6, right: -6, width: 24, height: 24, borderRadius: 12, backgroundColor: '#B42318', alignItems: 'center', justifyContent: 'center' },
+  removePhotoText: { color: '#FFFFFF', fontSize: 18, fontWeight: '800', lineHeight: 21 },
+  categoryPhoto: { width: 64, height: 64, borderRadius: 13, marginBottom: 12 },
   categoryTitle: { fontSize: 14, fontWeight: '800', color: palette.text },
   categorySubtitle: { fontSize: 11, lineHeight: 16, color: palette.muted, marginTop: 6 },
   button: { backgroundColor: '#0F766E', paddingVertical: 14, paddingHorizontal: 18, borderRadius: 13, alignItems: 'center', marginTop: 9 },
@@ -957,7 +1201,8 @@ function createStyles(isDark) {
   distanceText: { color: '#0F766E', fontSize: 12, fontWeight: '800', marginTop: 5 },
   locationError: { color: '#B42318', backgroundColor: '#FEF3F2', borderRadius: 10, padding: 11, marginTop: 8, fontSize: 12, lineHeight: 17 },
   buttonDisabled: { opacity: 0.65 },
-  providerIcon: { width: 52, height: 52, borderRadius: 15, backgroundColor: '#E7F3F1', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  providerIcon: { width: 52, height: 52, borderRadius: 15, backgroundColor: '#E7F3F1', alignItems: 'center', justifyContent: 'center', marginRight: 12, overflow: 'hidden' },
+  providerImage: { width: '100%', height: '100%' },
   providerName: { fontWeight: '800', color: palette.text, fontSize: 15 },
   muted: { color: palette.muted, fontSize: 12, lineHeight: 18, marginTop: 5 },
   categoryPill: { color: '#0F766E', fontSize: 11, textTransform: 'capitalize', marginTop: 6, fontWeight: '700' },

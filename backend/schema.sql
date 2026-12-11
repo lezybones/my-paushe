@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   google_sub TEXT UNIQUE,
   phone TEXT UNIQUE,
   provider_category TEXT CHECK (provider_category IN
-    ('car_service','fuel','car_wash','restaurant','accommodation')),
+    ('car_service','fuel','car_wash','towing','restaurant','accommodation')),
   role TEXT NOT NULL DEFAULT 'customer'
     CHECK (role IN ('customer','provider','tro_admin')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -20,7 +20,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS provider_category TEXT;
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_provider_category_check;
 ALTER TABLE users ADD CONSTRAINT users_provider_category_check
   CHECK (provider_category IS NULL OR provider_category IN
-    ('car_service','fuel','car_wash','restaurant','accommodation'));
+    ('car_service','fuel','car_wash','towing','restaurant','accommodation'));
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check
   CHECK (role IN ('customer','provider','tro_admin'));
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS providers (
   owner_user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
   business_name TEXT NOT NULL,
   category TEXT NOT NULL CHECK (category IN
-    ('car_service','fuel','car_wash','restaurant','accommodation')),
+    ('car_service','fuel','car_wash','towing','restaurant','accommodation')),
   description TEXT DEFAULT '',
   address TEXT NOT NULL,
   location GEOGRAPHY(POINT, 4326),
@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS providers (
   verified BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE providers DROP CONSTRAINT IF EXISTS providers_category_check;
+ALTER TABLE providers ADD CONSTRAINT providers_category_check
+  CHECK (category IN ('car_service','fuel','car_wash','towing','restaurant','accommodation'));
 CREATE INDEX IF NOT EXISTS providers_location_idx
   ON providers USING GIST(location);
 CREATE INDEX IF NOT EXISTS providers_category_idx ON providers(category);
