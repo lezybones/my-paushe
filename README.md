@@ -138,7 +138,16 @@ paid-instance charges; Free services can spin down when idle and are intended
 for testing rather than production workloads. Review Render's current free-plan
 limits before relying on this deployment for real users.
 
+The customer and business web apps default to
+`https://my-paushe-api.onrender.com` when `EXPO_PUBLIC_API_URL` is unset. Set
+that variable to the actual Render API URL if it differs. The API permits
+preview origins for the My Paushe Vercel projects, so branch deployments can be
+tested before promotion.
+
 ## Configure Google sign-in
+Google sign-in is optional; customer accounts can be created and used with
+email and password without configuring OAuth.
+
 Create Google OAuth client IDs in Google Cloud Console for the web app and any native
 platforms you plan to use. Add the matching IDs to `mobile/.env` as
 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`, and

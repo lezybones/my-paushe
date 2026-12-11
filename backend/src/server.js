@@ -22,9 +22,11 @@ const localClientOrigins = [
   'http://127.0.0.1:8082'
 ];
 const allowedClientOrigins = new Set([...configuredClientOrigins, ...localClientOrigins]);
+const vercelPreviewOrigin = /^https:\/\/my-paushe(?:-customer|-lezybones)?-git-[a-z0-9-]+-lezybones\.vercel\.app$/;
 app.use(cors({
   origin: configuredClientOrigins.length
-    ? (origin, callback) => callback(null, !origin || allowedClientOrigins.has(origin))
+    ? (origin, callback) => callback(null,
+      !origin || allowedClientOrigins.has(origin) || vercelPreviewOrigin.test(origin))
     : true
 }));
 app.use(express.json({ limit: '1mb' }));

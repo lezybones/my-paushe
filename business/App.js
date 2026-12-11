@@ -8,7 +8,18 @@ import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import { injectSpeedInsights } from '@vercel/speed-insights';
 
-const API = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
+const DEFAULT_REMOTE_API = 'https://my-paushe-api.onrender.com';
+const LOCAL_API = 'http://localhost:4000';
+function getApiBaseUrl() {
+  const configured = String(process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  const localWeb = Platform.OS === 'web' && typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  if (Platform.OS === 'web' && !localWeb) {
+    return configured.startsWith('https://') ? configured : DEFAULT_REMOTE_API;
+  }
+  return configured || (localWeb ? LOCAL_API : DEFAULT_REMOTE_API);
+}
+const API = getApiBaseUrl();
 const SESSION_KEY = 'my-paushe-business-session-token';
 const CATEGORIES = [
   ['car_service', 'Garage / mechanic', 'Service and repair bookings'],
@@ -28,14 +39,19 @@ function WebSpeedInsights() {
 }
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-      ...options.headers
-    }
-  });
+  let response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...options.headers
+      }
+    });
+  } catch {
+    throw new Error(`Cannot reach My Paushe API at ${API}. Check that the API is online and allows this app origin.`);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Request failed.');
   return data;

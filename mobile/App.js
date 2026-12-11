@@ -38,7 +38,18 @@ function Text({ style, ...props }) {
   return <NativeText {...props} style={[{ fontFamily }, style]} />;
 }
 
-const API = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000';
+const DEFAULT_REMOTE_API = 'https://my-paushe-api.onrender.com';
+const LOCAL_API = 'http://localhost:4000';
+function getApiBaseUrl() {
+  const configured = String(process.env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  const localWeb = Platform.OS === 'web' && typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  if (Platform.OS === 'web' && !localWeb) {
+    return configured.startsWith('https://') ? configured : DEFAULT_REMOTE_API;
+  }
+  return configured || (localWeb ? LOCAL_API : DEFAULT_REMOTE_API);
+}
+const API = getApiBaseUrl();
 const SERVICE_IMAGES = {
   car_service: require('./assets/auth/car-service.jpg'),
   fuel: require('./assets/auth/fuel.jpg'),
@@ -66,13 +77,18 @@ const SERVICE_PHOTOS = [
 ].map(item => ({ ...item, image: SERVICE_IMAGES[item.id] }));
 
 async function request(path, options = {}) {
-  const response = await fetch(`${API}${path}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
-    },
-    ...options
-  });
+  let response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
+      },
+      ...options
+    });
+  } catch {
+    throw new Error(`Cannot reach My Paushe API at ${API}. Check that the API is online and allows this app origin.`);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Request failed');
   return data;
